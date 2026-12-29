@@ -30,6 +30,10 @@ public class Tarefa {
         this.status = status;
     }
 
+    public Long getId(){
+        return id;
+    }
+
     public String getTitulo(){
         return titulo;
     }
