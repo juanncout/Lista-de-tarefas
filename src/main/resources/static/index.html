@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minhas tarefas</title>
+<style>
+:root{color-scheme:light;--fundo:#eef2f6;--folha:#fff;--texto:#1c2b3a;--borda:#c5d0dc;--azul:#2457a6;--nao:#8793a1;--ini:#d18b00;--ok:#238255}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--fundo:#141c25;--folha:#1d2834;--texto:#e6edf5;--borda:#3a4a5b;--azul:#7fabee}}
+*{box-sizing:border-box}
+body{margin:0;padding:24px 16px;background:var(--fundo);color:var(--texto);font:16px/1.5 "Trebuchet MS",system-ui,sans-serif}
+main{max-width:640px;margin:auto}
+h1{margin:0 0 16px;font-size:2rem;border-bottom:4px double var(--azul)}
+input,select,button{font:inherit;color:inherit;background:var(--folha);border:1px solid var(--borda);border-radius:4px;padding:8px}
+button{cursor:pointer}
+form{display:grid;gap:8px;margin-bottom:16px}
+form button{border-color:var(--azul);color:var(--azul);font-weight:bold}
+ul{list-style:none;padding:0}
+li{background:var(--folha);border-left:8px solid var(--nao);padding:12px;margin-bottom:8px;overflow-wrap:anywhere}
+li.INICIADA{border-color:var(--ini)}
+li.CONCLUIDA{border-color:var(--ok)}
+li.CONCLUIDA strong{text-decoration:line-through}
+p{margin:4px 0}
+.acoes{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Minhas tarefas</h1>
+<form id="nova">
+  <input id="titulo" placeholder="Título da tarefa" aria-label="Título" required>
+  <input id="descricao" placeholder="Descrição (opcional)" aria-label="Descrição">
+  <button>Criar tarefa</button>
+</form>
+<p id="aviso" role="status"></p>
+<ul id="lista"></ul>
+</main>
+<script>
+const API = '/tarefas';
+const NOMES = {NAO_INICIADA:'Não iniciada', INICIADA:'Iniciada', CONCLUIDA:'Concluída'};
+const $ = id => document.getElementById(id);
+
+async function chamar(url, opcoes) {
+  const r = await fetch(url, opcoes);
+  if (!r.ok) throw new Error('A API respondeu ' + r.status);
+  return r;
+}
+
+async function executar(acao) {
+  try {
+    $('aviso').textContent = '';
+    await acao();
+    await carregar();
+  } catch (e) {
+    $('aviso').textContent = 'Não deu certo: ' + e.message;
+  }
+}
+
+function botao(texto, aoClicar) {
+  const b = document.createElement('button');
+  b.textContent = texto;
+  b.onclick = aoClicar;
+  return b;
+}
+
+async function carregar() {
+  const tarefas = await (await chamar(API)).json();
+  $('lista').replaceChildren(...tarefas.map(item));
+  if (!tarefas.length) $('lista').textContent = 'Nenhuma tarefa ainda. Crie a primeira acima.';
+}
+
+function item(t) {
+  const li = document.createElement('li');
+  li.className = t.status;
+  const titulo = document.createElement('strong');
+  titulo.textContent = t.titulo;
+  const desc = document.createElement('p');
+  desc.textContent = t.descricao || '';
+
+  const status = document.createElement('select');
+  status.setAttribute('aria-label', 'Status');
+  for (const [valor, nome] of Object.entries(NOMES)) status.add(new Option(nome, valor));
+  status.value = t.status;
+  status.onchange = () => executar(() =>
+    chamar(`${API}/${t.id}/status?status=${status.value}`, {method:'PUT'}));
+
+  const editar = botao('Editar título', () => {
+    const novo = prompt('Novo título:', t.titulo);
+    if (novo && novo.trim()) executar(() =>
+      chamar(`${API}/${t.id}/titulo?titulo=${encodeURIComponent(novo.trim())}`, {method:'PUT'}));
+  });
+
+  const apagar = botao('Apagar', () => {
+    if (confirm('Apagar esta tarefa?')) executar(() =>
+      chamar(`${API}/${t.id}`, {method:'DELETE'}));
+  });
+
+  const acoes = document.createElement('div');
+  acoes.className = 'acoes';
+  acoes.append(status, editar, apagar);
+  li.append(titulo, desc, acoes);
+  return li;
+}
+
+$('nova').onsubmit = e => {
+  e.preventDefault();
+  executar(async () => {
+    await chamar(API, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({titulo: $('titulo').value, descricao: $('descricao').value, status: 'NAO_INICIADA'})
+    });
+    $('nova').reset();
+  });
+};
+
+executar(async () => {});
+</script>
+</body>
+</html>
